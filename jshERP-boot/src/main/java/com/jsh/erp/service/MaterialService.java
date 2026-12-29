@@ -81,6 +81,7 @@ public class MaterialService {
     private String fileExportTmp;
 
     private static final Integer EXPORT_LIMIT = 10000;
+    private static final int FIRST_DEPOT_COLUMN = 28;
 
     public Material getMaterial(long id)throws Exception {
         Material result=null;
@@ -562,7 +563,7 @@ public class MaterialService {
                 objs[26] = m.getOtherField3();
                 objs[27] = m.getRemark();
                 //仓库期初库存
-                int i = 28;
+                int i = FIRST_DEPOT_COLUMN;
                 for(Depot depot: depotList) {
                     BigDecimal number = misMap.get(m.getId() + "_" + depot.getId());
                     objs[i] = number == null ? BigDecimal.ZERO : number.setScale(2, BigDecimal.ROUND_HALF_UP);
@@ -591,19 +592,19 @@ public class MaterialService {
             }
             Workbook workbook = Workbook.getWorkbook(file.getInputStream());
             Sheet src = workbook.getSheet(0);
-            //获取真实的行数，剔除掉空白行
-            int rightRows = ExcelUtils.getRightRows(src);
+            // 跳过提示和表头，保留原始行号用于校验提示和读取库存
+            List<Integer> dataRows = ExcelUtils.getNonEmptyRowIndices(src, 2);
             List<Depot> depotList= depotService.getDepot();
             int depotCount = depotList.size();
             Map<String, Long> depotMap = parseDepotToMap(depotList);
             User user = userService.getCurrentUser();
             List<MaterialWithInitStock> mList = new ArrayList<>();
             //单次导入超出1000条
-            if(rightRows > 1002) {
+            if(dataRows.size() > 1000) {
                 throw new BusinessRunTimeException(ExceptionConstants.MATERIAL_IMPORT_OVER_LIMIT_CODE,
                         String.format(ExceptionConstants.MATERIAL_IMPORT_OVER_LIMIT_MSG));
             }
-            for (int i = 2; i < rightRows; i++) {
+            for (int i : dataRows) {
                 String name = ExcelUtils.getContent(src, i, 0); //名称
                 String standard = ExcelUtils.getContent(src, i, 1); //规格
                 String model = ExcelUtils.getContent(src, i, 2); //型号
@@ -926,8 +927,8 @@ public class MaterialService {
      */
     private Map<Long, BigDecimal> getStockMapCache(Sheet src, int depotCount, Map<String, Long> depotMap, int i) throws Exception {
         Map<Long, BigDecimal> stockMap = new HashMap<>();
-        for(int j = 1; j<= depotCount; j++) {
-            int col = 26 + j;
+        for(int j = 0; j < depotCount; j++) {
+            int col = FIRST_DEPOT_COLUMN + j;
             if(col < src.getColumns()){
                 String depotName = ExcelUtils.getContent(src, 1, col); //获取仓库名称
                 if(StringUtil.isNotEmpty(depotName)) {
